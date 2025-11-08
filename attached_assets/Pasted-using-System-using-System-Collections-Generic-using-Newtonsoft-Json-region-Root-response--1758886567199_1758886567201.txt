@@ -1,0 +1,210 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+
+#region Root response
+
+/// <summary>
+/// Lớp gốc phản ánh đúng JSON trả về từ API:
+/// {
+///   "success": true,
+///   "message": "OK",
+///   "data": [ ... ]
+/// }
+/// </summary>
+public class EdposPurchasesRoot
+{
+    [JsonProperty("success")]
+    public bool Success { get; set; }
+
+    [JsonProperty("message")]
+    public string Message { get; set; }
+
+    [JsonProperty("data")]
+    public List<EdposPurchasesResponse> Data { get; set; }
+}
+
+#endregion
+
+#region Purchase detail
+
+public class EdposPurchasesResponse
+{
+    [JsonProperty("id")]
+    public int Id { get; set; }
+
+    [JsonProperty("receiptNumber")]
+    public string ReceiptNumber { get; set; }
+
+    [JsonProperty("status")]
+    public string Status { get; set; }
+
+    [JsonProperty("purchaseDate")]
+    public DateTime PurchaseDate { get; set; }
+
+    [JsonProperty("actualDeliveryDate")]
+    public DateTime? ActualDeliveryDate { get; set; }
+
+    [JsonProperty("subtotal")]
+    public decimal Subtotal { get; set; }
+
+    [JsonProperty("tax")]
+    public decimal Tax { get; set; }
+
+    [JsonProperty("total")]
+    public decimal Total { get; set; }
+
+    [JsonProperty("notes")]
+    public string Notes { get; set; }
+
+    [JsonProperty("createdAt")]
+    public DateTime CreatedAt { get; set; }
+
+    [JsonProperty("updatedAt")]
+    public DateTime UpdatedAt { get; set; }
+
+    [JsonProperty("supplier")]
+    public Supplier Supplier { get; set; }
+
+    [JsonProperty("employee")]
+    public Employee Employee { get; set; }
+
+    [JsonProperty("summary")]
+    public Summary Summary { get; set; }
+
+    [JsonProperty("items")]
+    public List<PurchaseItem> Items { get; set; }
+}
+
+#endregion
+
+#region Sub classes
+
+public class Supplier
+{
+    [JsonProperty("id")]
+    public int Id { get; set; }
+
+    [JsonProperty("name")]
+    public string Name { get; set; }
+
+    [JsonProperty("code")]
+    public string Code { get; set; }
+
+    [JsonProperty("contactPerson")]
+    public string ContactPerson { get; set; }
+
+    [JsonProperty("phone")]
+    public string Phone { get; set; }
+
+    [JsonProperty("email")]
+    public string Email { get; set; }
+
+    [JsonProperty("address")]
+    public string Address { get; set; }
+
+    [JsonProperty("status")]
+    public string Status { get; set; }
+}
+
+public class Employee
+{
+    // Có thể null nếu API không trả
+    [JsonProperty("id")]
+    public int? Id { get; set; }
+
+    [JsonProperty("name")]
+    public string Name { get; set; }
+}
+
+public class Summary
+{
+    [JsonProperty("total_items")]
+    public int TotalItems { get; set; }
+
+    [JsonProperty("total_quantity_ordered")]
+    public int TotalQuantityOrdered { get; set; }
+
+    [JsonProperty("total_quantity_received")]
+    public int TotalQuantityReceived { get; set; }
+
+    [JsonProperty("is_fully_received")]
+    public bool IsFullyReceived { get; set; }
+
+    [JsonProperty("received_percentage")]
+    public int ReceivedPercentage { get; set; }
+}
+
+public class PurchaseItem
+{
+    [JsonProperty("id")]
+    public int Id { get; set; }
+
+    [JsonProperty("productId")]
+    public int ProductId { get; set; }
+
+    [JsonProperty("productName")]
+    public string ProductName { get; set; }
+
+    [JsonProperty("sku")]
+    public string Sku { get; set; }
+
+    [JsonProperty("quantity")]
+    public int Quantity { get; set; }
+
+    [JsonProperty("receivedQuantity")]
+    public int ReceivedQuantity { get; set; }
+
+    [JsonProperty("unitPrice")]
+    public decimal UnitPrice { get; set; }
+
+    [JsonProperty("total")]
+    public decimal Total { get; set; }
+
+    [JsonProperty("taxRate")]
+    public decimal TaxRate { get; set; }
+
+    [JsonProperty("notes")]
+    public string Notes { get; set; }
+
+    [JsonProperty("product")]
+    public ProductDetail Product { get; set; }
+
+    [JsonProperty("receiving")]
+    public Receiving Receiving { get; set; }
+}
+
+public class ProductDetail
+{
+    [JsonProperty("currentName")]
+    public string CurrentName { get; set; }
+
+    [JsonProperty("currentPrice")]
+    public decimal CurrentPrice { get; set; }
+
+    [JsonProperty("currentStock")]
+    public int CurrentStock { get; set; }
+
+    [JsonProperty("isActive")]
+    public bool IsActive { get; set; }
+
+    [JsonProperty("trackInventory")]
+    public bool TrackInventory { get; set; }
+
+    [JsonProperty("priceChanged")]
+    public bool PriceChanged { get; set; }
+
+    [JsonProperty("priceChangePercentage")]
+    public decimal PriceChangePercentage { get; set; }
+}
+
+public class Receiving
+{
+    [JsonProperty("isPartiallyReceived")]
+    public bool IsPartiallyReceived { get; set; }
+
+    [JsonProperty("receivedPercentage")]
+    public decimal ReceivedPercentage { get; set; }
+}
+
+#endregion

@@ -1,0 +1,66 @@
+{showReceiptPreview && !showReceiptModal && (
+        <ReceiptModal
+          isOpen={showReceiptPreview}
+          onClose={() => {
+            console.log("🔴 Table: Closing receipt preview modal");
+            setShowReceiptPreview(false);
+            setIsShowTitle(true);
+            setPreviewReceipt(null);
+          }}
+          onConfirm={() => {
+            console.log(
+              "📄 Table: Receipt preview confirmed, starting payment flow like POS",
+            );
+
+            if (!previewReceipt) {
+              console.error("❌ No preview receipt data available");
+              return;
+            }
+
+            // Prepare complete order data for payment flow - exactly like POS
+            const completeOrderData = {
+              ...selectedOrder,
+              orderItems: previewReceipt.orderItems || orderItems || [],
+              exactSubtotal: previewReceipt.exactSubtotal,
+              exactTax: previewReceipt.exactTax,
+              exactTotal: previewReceipt.exactTotal,
+              exactDiscount: previewReceipt.exactDiscount,
+              discount: previewReceipt.discount || selectedOrder?.discount || 0,
+            };
+
+            console.log(
+              "💾 Table: Setting order for payment with complete data like POS:",
+              completeOrderData,
+            );
+            setOrderForPayment(completeOrderData);
+
+            // Close preview and show payment method modal - exactly like POS
+            setShowReceiptPreview(false);
+            setShowPaymentMethodModal(true);
+            setIsShowTitle(true);
+          }}
+          isPreview={true}
+          isTitle={isShowTitle}
+          receipt={previewReceipt}
+          cartItems={
+            previewReceipt?.items?.map((item: any) => ({
+              id: item.productId || item.id,
+              name: item.productName || item.name,
+              price: parseFloat(item.price || item.unitPrice || "0"),
+              quantity: item.quantity,
+              sku: item.sku || `SP${item.productId}`,
+              taxRate: (() => {
+                const product = Array.isArray(products)
+                  ? products.find((p: any) => p.id === item.productId)
+                  : null;
+                return product?.taxRate ? parseFloat(product.taxRate) : 10;
+              })(),
+            })) || []
+          }
+          total={
+            previewReceipt
+              ? previewReceipt.exactTotal || parseFloat(previewReceipt.total)
+              : 0
+          }
+        />
+      )}

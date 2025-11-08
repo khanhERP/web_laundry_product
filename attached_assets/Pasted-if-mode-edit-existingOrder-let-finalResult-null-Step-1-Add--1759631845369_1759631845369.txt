@@ -1,0 +1,119 @@
+if (mode === "edit" && existingOrder) {
+          let finalResult = null;
+
+          // Step 1: Add new items if any exist
+          if (orderData.items.length > 0) {
+            console.log(
+              `📝 Adding ${orderData.items.length} new items to existing order ${existingOrder.id}`,
+            );
+            const addItemsResponse = await apiRequest(
+              "POST",
+              `/api/orders/${existingOrder.id}/items`,
+              {
+                items: orderData.items,
+              },
+            );
+
+            const addItemsResult = await addItemsResponse.json();
+            console.log("✅ Items added successfully:", addItemsResult);
+            finalResult = addItemsResult.updatedOrder || addItemsResult;
+          } else {
+            console.log(
+              `📝 No new items to add to order ${existingOrder.id}, proceeding with order update only`,
+            );
+          }
+
+          // Step 1.5: If we have existing item changes, call recalculate API first
+          const hasExistingItemChanges =
+            existingItems.length !== (existingOrderItems?.length || 0);
+          const shouldRecalculate =
+            hasExistingItemChanges ||
+            parseFloat(existingOrder.discount || "0") !== discount;
+          if (shouldRecalculate) {
+            console.log(
+              `🧮 Calling recalculate API for order ${existingOrder.id}`,
+            );
+            try {
+              const recalcResponse = await apiRequest(
+                "POST",
+                `/api/orders/${existingOrder.id}/recalculate`,
+              );
+              const recalcResult = await recalcResponse.json();
+              console.log("✅ Order totals recalculated:", recalcResult);
+            } catch (error) {
+              console.error("❌ Error recalculating order:", error);
+            }
+          }
+
+          // Step 1.6: Update discount for existing order items via API
+          if (
+            discount > 0 &&
+            orderData?.existingItems &&
+            orderData.existingItems?.length > 0
+          ) {
+            console.log(
+              `💰 Updating discount for ${orderData.existingItems.length} existing order items`,
+            );
+
+            // Calculate total amount for discount distribution
+            const totalBeforeDiscount = orderData.existingItems.reduce(
+              (sum, item) => {
+                return (
+                  sum +
+                  parseFloat(item.unitPrice || "0") *
+                    parseInt(item.quantity || "0")
+                );
+              },
+              0,
+            );
+
+            let allocatedDiscount = 0;
+
+            // Update each order item with its calculated discount via API
+            for (let i = 0; i < orderData.existingItems.length; i++) {
+              const item = orderData.existingItems[i];
+              const itemSubtotal =
+                parseFloat(item.unitPrice || "0") *
+                parseInt(item.quantity || "0");
+
+              let itemDiscount = 0;
+              if (i === orderData.existingItems.length - 1) {
+                // Last item gets remaining discount to ensure total matches exactly
+                itemDiscount = Math.max(0, discount - allocatedDiscount);
+              } else {
+                // Calculate proportional discount
+                itemDiscount =
+                  totalBeforeDiscount > 0
+                    ? Math.floor(
+                        (discount * itemSubtotal) / totalBeforeDiscount,
+                      )
+                    : 0;
+                allocatedDiscount += itemDiscount;
+              }
+
+              try {
+                const updateResponse = await apiRequest(
+                  "PUT",
+                  `/api/order-items/${item.id}`,
+                  {
+                    discount: itemDiscount.toFixed(2),
+                  },
+                );
+
+                if (updateResponse.ok) {
+                  console.log(
+                    `✅ Updated order item ${item.id} with discount: ${itemDiscount}`,
+                  );
+                } else {
+                  console.error(
+                    `❌ Failed to update order item ${item.id} discount`,
+                  );
+                }
+              } catch (itemError) {
+                console.error(
+                  `❌ Error updating order item ${item.id} discount:`,
+                  itemError,
+                );
+              }
+            }
+          }

@@ -1,0 +1,89 @@
+app.get(
+    "/api/customers/:customerSearch?/:customerStatus?",
+    authMiddleware,
+    async (req: TenantRequest, res) => {
+      try {
+        const { customerSearch, customerStatus } = req.params;
+        const tenantDb = await getTenantDatabase(req);
+        let storeCode = req.user?.storeCode;
+
+        console.log(
+          "Customers API called with search:",
+          customerSearch,
+          "status:",
+          customerStatus,
+        );
+
+        let customers = await storage.getCustomers(tenantDb);
+
+        // Filter by search if provided
+        if (
+          customerSearch &&
+          customerSearch !== "" &&
+          customerSearch !== "undefined" &&
+          customerSearch !== "all"
+        ) {
+          const searchTerm = customerSearch.toLowerCase();
+          customers = customers.filter(
+            (customer) =>
+              customer.name?.toLowerCase().includes(searchTerm) ||
+              customer.phone?.includes(customerSearch) ||
+              customer.email?.toLowerCase().includes(searchTerm) ||
+              customer.customerId?.toLowerCase().includes(searchTerm) ||
+              customer.address?.toLowerCase().includes(searchTerm),
+          );
+        }
+
+        // Filter by status if provided
+        if (
+          customerStatus &&
+          customerStatus !== "all" &&
+          customerStatus !== "undefined"
+        ) {
+          const now = new Date();
+          const thirtyDaysAgo = new Date();
+          thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+          customers = customers.filter((customer) => {
+            const totalSpent = Number(customer.totalSpent || 0);
+            const lastVisit = customer.lastVisit
+              ? new Date(customer.lastVisit)
+              : null;
+
+            switch (customerStatus) {
+              case "active":
+                return lastVisit && lastVisit >= thirtyDaysAgo;
+              case "inactive":
+                return !lastVisit || lastVisit < thirtyDaysAgo;
+              case "vip":
+                return totalSpent >= 500000; // VIP customers with total spent >= 500k VND
+              case "new":
+                const joinDate = customer.createdAt
+                  ? new Date(customer.createdAt)
+                  : null;
+                return joinDate && joinDate >= thirtyDaysAgo;
+              default:
+                return true;
+            }
+          });
+        }
+
+        console.log(`Found ${customers.length} customers after filtering`);
+        let selectSetting = await database
+                .select()
+                .from(generalSettings)
+                .where(eq(generalSettings.settingCode, "ST-001"));
+        if (selectSetting[0]?.isActive) {
+          customers = customers.filter(
+            (customer: any) => customer.storeCode === storeCode,
+          );
+        }
+        res.json(customers);
+      } catch (error) {
+        console.error("Error in customers API:", error);
+        res.status(500).json({
+          error: "Failed to fetch customers data",
+        });
+      }
+    },
+  );

@@ -1,0 +1,309 @@
+const createOrderMutation = useMutation({
+    mutationFn: async (orderData: {
+      order: any;
+      items: any[];
+      existingItems?: any[];
+    }) => {
+      console.log("=== ORDER MUTATION STARTED ===");
+      console.log("Mode:", mode);
+      console.log("Existing order:", existingOrder);
+      console.log(
+        mode === "edit" ? "Updating existing order:" : "Creating new order:",
+        JSON.stringify(orderData, null, 2),
+      );
+
+      try {
+        if (mode === "edit" && existingOrder) {
+          let finalResult = null;
+
+          // Step 1: Add new items if any exist
+          if (orderData.items.length > 0) {
+            console.log(
+              `📝 Adding ${orderData.items.length} new items to existing order ${existingOrder.id}`,
+            );
+            const addItemsResponse = await apiRequest(
+              "POST",
+              `/api/orders/${existingOrder.id}/items`,
+              {
+                items: orderData.items,
+              },
+            );
+
+            const addItemsResult = await addItemsResponse.json();
+            console.log("✅ Items added successfully:", addItemsResult);
+            finalResult = addItemsResult.updatedOrder || addItemsResult;
+          } else {
+            console.log(
+              `📝 No new items to add to order ${existingOrder.id}, proceeding with order update only`,
+            );
+          }
+
+          // Step 1.5: If we have existing item changes, call recalculate API first
+          const hasExistingItemChanges =
+            existingItems.length !== (existingOrderItems?.length || 0);
+          const shouldRecalculate =
+            hasExistingItemChanges ||
+            parseFloat(existingOrder.discount || "0") !== discount;
+          if (shouldRecalculate) {
+            console.log(
+              `🧮 Calling recalculate API for order ${existingOrder.id}`,
+            );
+            try {
+              const recalcResponse = await apiRequest(
+                "POST",
+                `/api/orders/${existingOrder.id}/recalculate`,
+              );
+              const recalcResult = await recalcResponse.json();
+              console.log("✅ Order totals recalculated:", recalcResult);
+            } catch (error) {
+              console.error("❌ Error recalculating order:", error);
+            }
+          }
+
+          // Step 1.6: Update discount for existing order items via API
+          if (
+            discount > 0 &&
+            orderData?.existingItems &&
+            orderData.existingItems?.length > 0
+          ) {
+            console.log(
+              `💰 Updating discount for ${orderData.existingItems.length} existing order items`,
+            );
+
+            // Calculate total amount for discount distribution
+            const totalBeforeDiscount = orderData.existingItems.reduce(
+              (sum, item) => {
+                return (
+                  sum +
+                  parseFloat(item.unitPrice || "0") *
+                    parseInt(item.quantity || "0")
+                );
+              },
+              0,
+            );
+
+            let allocatedDiscount = 0;
+
+            // Update each order item with its calculated discount via API
+            for (let i = 0; i < orderData.existingItems.length; i++) {
+              const item = orderData.existingItems[i];
+              const itemSubtotal =
+                parseFloat(item.unitPrice || "0") *
+                parseInt(item.quantity || "0");
+
+              let itemDiscount = 0;
+              if (i === orderData.existingItems.length - 1) {
+                // Last item gets remaining discount to ensure total matches exactly
+                itemDiscount = Math.max(0, discount - allocatedDiscount);
+              } else {
+                // Calculate proportional discount
+                itemDiscount =
+                  totalBeforeDiscount > 0
+                    ? Math.floor(
+                        (discount * itemSubtotal) / totalBeforeDiscount,
+                      )
+                    : 0;
+                allocatedDiscount += itemDiscount;
+              }
+
+              try {
+                const updateResponse = await apiRequest(
+                  "PUT",
+                  `/api/order-items/${item.id}`,
+                  {
+                    discount: itemDiscount.toFixed(2),
+                  },
+                );
+
+                if (updateResponse.ok) {
+                  console.log(
+                    `✅ Updated order item ${item.id} with discount: ${itemDiscount}`,
+                  );
+                } else {
+                  console.error(
+                    `❌ Failed to update order item ${item.id} discount`,
+                  );
+                }
+              } catch (itemError) {
+                console.error(
+                  `❌ Error updating order item ${item.id} discount:`,
+                  itemError,
+                );
+              }
+            }
+          }
+
+          // Step 2: Use EXACT displayed values from screen footer (NO recalculation)
+          console.log(
+            `📝 Using EXACT displayed values for order ${existingOrder.id} - NO recalculation`,
+          );
+
+          // Get the EXACT displayed values from the footer calculations
+          const footerSubtotal = calculateSubtotal();
+          const footerTax = calculateTax();
+          const footerTotal = calculateTotal();
+
+          // Use floor to match exactly what user sees in footer
+          const displayedSubtotal = Math.floor(footerSubtotal);
+          const displayedTax = Math.floor(footerTax);
+          const displayedDiscount = Math.floor(discount);
+          const displayedTotal = Math.floor(footerTotal);
+
+          console.log("💰 Edit mode - Using EXACT footer displayed values:", {
+            footerSubtotal,
+            footerTax,
+            footerTotal,
+            displayedSubtotal,
+            displayedTax,
+            displayedDiscount,
+            displayedTotal,
+            source: "footer_display_exact_match",
+          });
+
+          const updateResponse = await apiRequest(
+            "PUT",
+            `/api/orders/${existingOrder.id}`,
+            {
+              customerName: orderData.order.customerName,
+              customerCount: orderData.order.customerCount,
+              subtotal: displayedSubtotal.toString(),
+              tax: displayedTax.toString(),
+              discount: displayedDiscount.toString(),
+              total: displayedTotal.toString(),
+            },
+          );
+
+          const updateResult = await updateResponse.json();
+          console.log(
+            "✅ Order updated successfully with current totals:",
+            updateResult,
+          );
+
+          // Return the final result (prioritize the order update result)
+          return updateResult;
+        } else {
+          console.log("📝 Creating new order...");
+          const response = await apiRequest("POST", "/api/orders", orderData);
+
+          if (!response.ok) {
+            const errorData = await response.text();
+            throw new Error(`Failed to create order: ${errorData}`);
+          }
+
+          const result = await response.json();
+          console.log("✅ Order created successfully:", result);
+          return result;
+        }
+      } catch (error) {
+        console.error("=== ORDER MUTATION ERROR ===");
+        console.error("Error details:", error);
+        throw error;
+      }
+    },
+    onSuccess: async (response) => {
+      console.log("=== ORDER MUTATION SUCCESS (SINGLE CALL) ===");
+      console.log(
+        mode === "edit"
+          ? "Order updated successfully (no duplicates):"
+          : "Order created successfully:",
+        response,
+      );
+
+      // IMMEDIATE: Clear cache and force fresh data fetch
+      console.log("🔄 Clearing cache and forcing fresh data fetch...");
+      queryClient.clear();
+      queryClient.removeQueries();
+
+      // Force immediate refetch of order items if in edit mode
+      if (mode === "edit" && existingOrder?.id) {
+        console.log(
+          "🔄 Force refetching order items for order:",
+          existingOrder.id,
+        );
+        try {
+          // Clear existing cache for this specific order items
+          queryClient.removeQueries({
+            queryKey: ["/api/order-items", existingOrder.id],
+          });
+
+          // Force fresh fetch of order items
+          const freshOrderItems = await queryClient.fetchQuery({
+            queryKey: ["/api/order-items", existingOrder.id],
+            queryFn: async () => {
+              const response = await apiRequest(
+                "GET",
+                `/api/order-items/${existingOrder.id}`,
+              );
+              const data = await response.json();
+              console.log("🔄 Fresh order items fetched:", data);
+              return data;
+            },
+            staleTime: 0, // Force fresh data
+            gcTime: 0, // Don't cache
+          });
+
+          // Update existing items state immediately
+          if (freshOrderItems && Array.isArray(freshOrderItems)) {
+            setExistingItems(freshOrderItems);
+            console.log("✅ Existing items state updated with fresh data");
+          }
+
+          console.log("✅ Order items refetched successfully");
+        } catch (error) {
+          console.error("❌ Error refetching order items:", error);
+        }
+      }
+
+      // Invalidate and refetch all related queries
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["/api/orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/tables"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/order-items"] }),
+        queryClient.refetchQueries({ queryKey: ["/api/orders"] }),
+        queryClient.refetchQueries({ queryKey: ["/api/tables"] }),
+      ]);
+
+      // Reset form state
+      setCart([]);
+      setCustomerName("");
+      setCustomerCount(1);
+      setDiscount(0);
+      setExistingItems([]);
+      onOpenChange(false);
+
+      toast({
+        title: t("orders.orderUpdateSuccess"),
+        description: t("orders.orderUpdateSuccessDesc"),
+      });
+
+      console.log("✅ Order mutation completed - proper update flow executed");
+    },
+    onError: (error: any) => {
+      console.error("=== ORDER MUTATION ERROR ===");
+      console.error("Full error object:", error);
+      console.error("Error message:", error.message);
+      console.error("Error response:", error.response);
+      console.error("Error response data:", error.response?.data);
+
+      let errorMessage = t("orders.orderFailed");
+
+      if (error.response?.data?.details) {
+        errorMessage = error.response.data.details;
+      } else if (error.response?.data?.error) {
+        errorMessage = error.response.data.error;
+      } else if (error.response?.data?.message) {
+        errorMessage = error.response.data.message;
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+
+      toast({
+        title: t("common.error"),
+        description:
+          mode === "edit"
+            ? `Lỗi cập nhật đơn hàng: ${errorMessage}`
+            : `Lỗi tạo đơn hàng: ${errorMessage}`,
+        variant: "destructive",
+      });
+    },
+  });

@@ -1,0 +1,504 @@
+import React, { useState, useEffect, useCallback } from "react";
+import { POSHeader } from "@/components/pos/header";
+import { RightSidebar } from "@/components/ui/right-sidebar";
+import { CategorySidebar } from "@/components/pos/category-sidebar";
+import { ProductGrid } from "@/components/pos/product-grid";
+import { ShoppingCart } from "@/components/pos/shopping-cart";
+import { ReceiptModal } from "@/components/pos/receipt-modal";
+import { ProductManagerModal } from "@/components/pos/product-manager-modal";
+import { usePOS } from "@/hooks/use-pos";
+import { useQueryClient } from "@tanstack/react-query";
+
+interface POSPageProps {
+  onLogout?: () => void;
+}
+
+export default function POS({ onLogout }: POSPageProps) {
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [showProductManagerModal, setShowProductManagerModal] = useState(false);
+  const [productManagerSearchSKU, setProductManagerSearchSKU] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<number | "all">(
+    "all",
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [lastCartItems, setLastCartItems] = useState<any[]>([]);
+  const queryClient = useQueryClient();
+
+  const {
+    cart,
+    orders,
+    activeOrderId,
+    addToCart,
+    removeFromCart,
+    updateQuantity,
+    clearCart,
+    createNewOrder,
+    switchOrder,
+    removeOrder,
+    lastReceipt,
+    isProcessingCheckout,
+    processCheckout,
+    orderDiscounts, // Assuming orderDiscounts is available from usePOS hook
+    setOrders, // Assuming setOrders is available from usePOS hook for manual cart manipulation
+  } = usePOS();
+
+  // Add WebSocket listener for refresh signals
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+
+    const connectWebSocket = () => {
+      try {
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const host = window.location.host;
+
+        // Check if we're on a custom domain (not replit.dev)
+        const isCustomDomain = !host.includes("replit.dev");
+
+        // For custom domains, ensure proper WebSocket URL
+        const wsUrl =
+          isCustomDomain && protocol === "wss:"
+            ? `wss://${host}/ws`
+            : `${protocol}//${host}/ws`;
+
+        console.log(
+          `📡 POS: Connecting to WebSocket at ${wsUrl}, Custom domain: ${isCustomDomain}`,
+        );
+        ws = new WebSocket(wsUrl);
+
+        ws.onopen = () => {
+          console.log("📡 POS: WebSocket connected for refresh signals");
+          // Register as POS client
+          ws?.send(
+            JSON.stringify({
+              type: "register_pos_client",
+              timestamp: new Date().toISOString(),
+            }),
+          );
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            console.log("📩 POS: Received WebSocket message:", data);
+
+            if (
+              data.type === "popup_close" ||
+              data.type === "payment_success" ||
+              data.type === "force_refresh" ||
+              data.type === "einvoice_published" ||
+              data.type === "einvoice_saved_for_later"
+            ) {
+              console.log(
+                "🔄 POS: Refreshing data due to WebSocket signal:",
+                data.type,
+              );
+
+              // Clear cache and force refresh
+              queryClient.clear();
+              queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+              queryClient.invalidateQueries({ queryKey: ["/api/categories"] });
+              queryClient.invalidateQueries({
+                queryKey: ["/api/store-settings"],
+              });
+
+              // Dispatch custom events for components
+              window.dispatchEvent(
+                new CustomEvent("forceDataRefresh", {
+                  detail: {
+                    source: "pos_websocket",
+                    reason: data.type,
+                    timestamp: new Date().toISOString(),
+                  },
+                }),
+              );
+            }
+          } catch (error) {
+            console.error("❌ POS: Error processing WebSocket message:", error);
+          }
+        };
+
+        ws.onclose = () => {
+          console.log(
+            "📡 POS: WebSocket disconnected, attempting reconnect...",
+          );
+          setTimeout(connectWebSocket, 2000);
+        };
+
+        ws.onerror = (error) => {
+          console.error("❌ POS: WebSocket error:", error);
+        };
+      } catch (error) {
+        console.error("❌ POS: Failed to connect WebSocket:", error);
+        setTimeout(connectWebSocket, 2000);
+      }
+    };
+
+    // Add custom event listeners for e-invoice events
+    const handleEInvoiceEvents = (event: CustomEvent) => {
+      console.log(
+        "📧 POS: E-invoice event received:",
+        event.type,
+        event.detail,
+      );
+
+      // Force data refresh for any e-invoice related events
+      queryClient.clear();
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/categories"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/store-settings"] });
+
+      // Dispatch refresh event for components
+      window.dispatchEvent(
+        new CustomEvent("forceDataRefresh", {
+          detail: {
+            source: "pos_einvoice_event",
+            reason: event.type,
+            timestamp: new Date().toISOString(),
+          },
+        }),
+      );
+    };
+
+    // Listen for e-invoice related events
+    window.addEventListener("einvoicePublished", handleEInvoiceEvents);
+    window.addEventListener("einvoiceSavedForLater", handleEInvoiceEvents);
+    window.addEventListener("forceDataRefresh", handleEInvoiceEvents);
+
+    connectWebSocket();
+
+    return () => {
+      if (ws) {
+        ws.close();
+      }
+      // Clean up event listeners
+      window.removeEventListener("einvoicePublished", handleEInvoiceEvents);
+      window.removeEventListener("einvoiceSavedForLater", handleEInvoiceEvents);
+      window.removeEventListener("forceDataRefresh", handleEInvoiceEvents);
+    };
+  }, [queryClient]);
+
+  // Expose clear active order function globally for WebSocket refresh
+  useEffect(() => {
+    (window as any).clearActiveOrder = () => {
+      console.log("🔄 POS: Clearing active order via global function");
+      clearCart();
+      // Switch to first order if multiple orders exist
+      if (orders.length > 1) {
+        switchOrder(orders[0].id);
+      }
+    };
+
+    return () => {
+      delete (window as any).clearActiveOrder;
+    };
+  }, [clearCart, orders, switchOrder]);
+
+  // Add event listeners for popups and cart item duplication
+  useEffect(() => {
+    const handleClosePopups = () => {
+      console.log("🔄 POS: Received closeAllPopups event");
+      setShowReceiptModal(false);
+      // Assuming setShowPaymentModal and setShowEInvoiceModal are defined elsewhere or will be
+      // For now, let's comment them out or define them as dummy states if they are not essential for this part.
+      // setShowPaymentModal(false);
+      // setShowEInvoiceModal(false);
+    };
+
+    const handleDuplicateCartItem = (event: CustomEvent) => {
+      const { item, originalId } = event.detail;
+      console.log("📋 POS: Duplicating cart item:", item);
+
+      // Create a new item object to avoid direct mutation of the original item
+      const duplicatedItem = {
+        ...item,
+        // Assign a unique ID for the duplicated item. Using a negative timestamp is a common approach
+        // to ensure it's distinct from existing items and potentially identifiable as a duplicate.
+        id: -Date.now(),
+      };
+
+      // Add the duplicated item to the cart of the active order, right after the original item
+      if (activeOrderId !== undefined) {
+        const orderIndex = orders.findIndex((o) => o.id === activeOrderId);
+        if (orderIndex !== -1) {
+          const updatedOrders = [...orders];
+          const currentOrder = updatedOrders[orderIndex];
+          
+          // Find the index of the original item in the cart
+          const originalItemIndex = currentOrder.cart.findIndex((cartItem) => cartItem.id === originalId);
+          
+          // Insert the duplicated item right after the original item
+          const updatedCart = [...currentOrder.cart];
+          if (originalItemIndex !== -1) {
+            updatedCart.splice(originalItemIndex + 1, 0, duplicatedItem);
+          } else {
+            // If original item not found, add to the end
+            updatedCart.push(duplicatedItem);
+          }
+          
+          updatedOrders[orderIndex] = { ...currentOrder, cart: updatedCart };
+          setOrders(updatedOrders);
+        } else {
+          console.error(`Order with ID ${activeOrderId} not found.`);
+        }
+      } else {
+        console.error("No active order found to duplicate item into.");
+        // Optionally, create a new order or add to a default cart if no active order exists
+      }
+    };
+
+    window.addEventListener("closeAllPopups", handleClosePopups);
+    window.addEventListener(
+      "duplicateCartItem",
+      handleDuplicateCartItem as EventListener,
+    );
+
+    return () => {
+      window.removeEventListener("closeAllPopups", handleClosePopups);
+      window.removeEventListener(
+        "duplicateCartItem",
+        handleDuplicateCartItem as EventListener,
+      );
+    };
+  }, [activeOrderId, orders, setOrders]); // Add dependencies for state setters and values used
+
+  const handleCheckout = async (paymentData: any) => {
+    console.log("=== POS PAGE CHECKOUT DEBUG ===");
+    console.log("Cart before checkout:", cart);
+    console.log("Cart length:", cart.length);
+
+    // Prepare cart items with proper data types and validation
+    const cartItemsBeforeCheckout = cart.map((item) => {
+      // Ensure price is a number
+      let itemPrice = item.price;
+      if (typeof itemPrice === "string") {
+        itemPrice = parseFloat(itemPrice);
+      }
+      if (isNaN(itemPrice) || itemPrice <= 0) {
+        itemPrice = 0;
+      }
+
+      // Ensure quantity is a positive integer
+      let itemQuantity = item.quantity;
+      if (typeof itemQuantity === "string") {
+        itemQuantity = parseInt(itemQuantity);
+      }
+      if (isNaN(itemQuantity) || itemQuantity <= 0) {
+        itemQuantity = 1;
+      }
+
+      // Ensure taxRate is a number
+      let itemTaxRate = item.taxRate;
+      if (typeof itemTaxRate === "string") {
+        itemTaxRate = parseFloat(itemTaxRate);
+      }
+      if (isNaN(itemTaxRate)) {
+        itemTaxRate = 0; // Default 0%
+      }
+
+      return {
+        id: item.id,
+        name: item.name || `Product ${item.id}`,
+        price: itemPrice,
+        quantity: itemQuantity,
+        sku: item.sku || `ITEM${String(item.id).padStart(3, "0")}`,
+        taxRate: itemTaxRate,
+      };
+    });
+
+    console.log("✅ Processed cart items:", cartItemsBeforeCheckout);
+
+    // Validate processed items
+    const invalidItems = cartItemsBeforeCheckout.filter(
+      (item) => !item.id || !item.name || item.price <= 0 || item.quantity <= 0,
+    );
+
+    if (invalidItems.length > 0) {
+      console.error("❌ Invalid items found after processing:", invalidItems);
+      alert("Có sản phẩm không hợp lệ trong giỏ hàng. Vui lòng kiểm tra lại.");
+      return;
+    }
+
+    // Set cart items before checkout to ensure they're available for receipt modal
+    setLastCartItems([...cartItemsBeforeCheckout]); // Use spread to ensure new array reference
+
+    console.log("✅ Cart items validation passed, processing checkout...");
+
+    try {
+      const receipt = await processCheckout(paymentData);
+      if (receipt) {
+        console.log("✅ Receipt processed successfully");
+        console.log(
+          "✅ Opening receipt modal with cartItems:",
+          cartItemsBeforeCheckout.length,
+          "items",
+        );
+        setShowReceiptModal(true);
+        // Clear cart and close modal after successful checkout and receipt display
+        clearCart(); // Clear the cart after checkout
+        // The requirement to "tự đóng màn hóa đơn lại" is handled by the onClose prop,
+        // but we also need to ensure the cart is cleared *after* checkout and receipt is shown.
+        // The `clearCart()` call here handles clearing the cart after successful checkout.
+      } else {
+        console.error("❌ Failed to process checkout - no receipt returned");
+        alert("Lỗi thanh toán. Vui lòng thử lại.");
+      }
+    } catch (error) {
+      console.error("❌ Checkout process failed:", error);
+      alert("Lỗi thanh toán. Vui lòng thử lại.");
+    }
+  };
+
+  // Add handler function to open product manager modal
+  const handleOpenProductManager = useCallback(() => {
+    setShowProductManagerModal(true);
+    setProductManagerSearchSKU("");
+  }, []);
+
+  // Dummy handlers for CategorySidebar and ShoppingCart to satisfy props before they are fully implemented
+  const handleCategorySelect = (category: number | "all") => {
+    console.log("Selected category:", category);
+    setSelectedCategory(category);
+  };
+
+  const handleAddToCart = (product: any) => {
+    console.log("Adding to cart:", product);
+    addToCart(product);
+  };
+
+  try {
+    return (
+      <div className="min-h-screen bg-green-50 grocery-bg mt-6">
+        {/* Header */}
+        <POSHeader onLogout={onLogout} />
+
+        {/* Right Sidebar */}
+        <RightSidebar />
+
+        <div className="main-content flex flex-col lg:flex-row pt-16 min-h-screen">
+          {/* Category Sidebar - Responsive width */}
+          <div className="w-full lg:w-64 flex-shrink-0 border-b lg:border-b-0 lg:border-r">
+            <CategorySidebar
+              selectedCategory={selectedCategory}
+              onCategorySelect={handleCategorySelect}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onOpenProductManager={handleOpenProductManager}
+              onAddToCart={handleAddToCart}
+            />
+          </div>
+
+          {/* Product Grid - Flexible center area */}
+          <div className="flex-1 min-w-0 overflow-auto">
+            <ProductGrid
+              selectedCategory={selectedCategory}
+              searchQuery={searchQuery}
+              onAddToCart={(product) => addToCart(product)}
+            />
+          </div>
+
+          {/* Shopping Cart - Responsive width */}
+          <div className="w-full lg:w-96 xl:w-[28rem] flex-shrink-0 border-t lg:border-t-0 lg:border-l">
+            <ShoppingCart
+              cart={cart}
+              onUpdateQuantity={updateQuantity}
+              onRemoveItem={removeFromCart}
+              onClearCart={clearCart}
+              onCheckout={handleCheckout}
+              isProcessing={isProcessingCheckout}
+              orders={orders}
+              activeOrderId={activeOrderId}
+              onCreateNewOrder={createNewOrder}
+              onSwitchOrder={switchOrder}
+              onRemoveOrder={removeOrder}
+            />
+          </div>
+        </div>
+
+        {/* Modals */}
+        <ReceiptModal
+          isOpen={showReceiptModal}
+          onClose={() => {
+            console.log("🔴 POS: Closing receipt modal and clearing cart");
+            setShowReceiptModal(false);
+
+            // Force clear cart immediately
+            console.log(
+              "🔄 POS: Force clearing cart when receipt modal closes",
+            );
+            clearCart();
+
+            // Also dispatch clear cart event for other components
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("clearCart", {
+                  detail: {
+                    source: "pos_receipt_close",
+                    timestamp: new Date().toISOString(),
+                  },
+                }),
+              );
+            }
+
+            // Clear cart when receipt modal closes
+            setTimeout(() => {
+              clearCart();
+
+              // Send popup close signal via WebSocket to trigger other components to refresh
+              try {
+                const protocol =
+                  window.location.protocol === "https:" ? "wss:" : "ws:";
+                const wsUrl = `${protocol}//${window.location.host}/ws`;
+                const ws = new WebSocket(wsUrl);
+
+                ws.onopen = () => {
+                  ws.send(
+                    JSON.stringify({
+                      type: "popup_close",
+                      success: true,
+                      action: "receipt_modal_closed",
+                      timestamp: new Date().toISOString(),
+                    }),
+                  );
+                  ws.close();
+                };
+              } catch (error) {
+                console.error("Failed to send popup close signal:", error);
+              }
+            }, 100);
+          }}
+          receipt={lastReceipt}
+          cartItems={lastCartItems}
+        />
+
+        <ProductManagerModal
+          isOpen={showProductManagerModal}
+          onClose={() => {
+            console.log("📦 Closing Product Manager Modal");
+            setShowProductManagerModal(false);
+            setProductManagerSearchSKU("");
+          }}
+          initialSearchSKU={productManagerSearchSKU}
+        />
+      </div>
+    );
+  } catch (error) {
+    console.error("❌ POS Page Error:", error);
+    return (
+      <div className="min-h-screen bg-red-50 flex items-center justify-center">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold text-red-600 mb-4">
+            Có lỗi xảy ra
+          </h1>
+          <p className="text-gray-600 mb-4">Vui lòng tải lại trang</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+          >
+            Tải lại trang
+          </button>
+        </div>
+      </div>
+    );
+  }
+}

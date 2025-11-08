@@ -1,0 +1,129 @@
+📡 Table Grid: Broadcasting detailed cart update for table: 
+Object {tableId: null, cartItemsCount: 0, subtotal: 0, tax: 0, total: 0, …}
+Active orders for table 17: 
+Array []
+Active orders for table 18: 
+Array []
+Active orders for table 3: 
+Array []
+Active orders for table 4: 
+Array []
+Active orders for table 5: 
+Array []
+Active orders for table 6: 
+Array []
+Active orders for table 10: 
+Array []
+Active orders for table 8: 
+Array []
+Active orders for table 2: 
+Array [{…}]
+Latest order for table 2: 
+Object {id: 815, orderNumber: "ORD-1758965777397", orderedAt: "2025-09-27T09:36:18.886Z", total: "45370.00"}
+Active orders for table 1: 
+Array []
+❌ Receipt Modal: No valid data for display 
+Object {hasReceiptData: null, hasCartData: false, isPreview: true, total: 0}
+📡 Table Grid: Broadcasting detailed cart update for table: 
+Object {tableId: null, cartItemsCount: 0, subtotal: 0, tax: 0, total: 0, …}
+Active orders for table 17: 
+Array []
+Active orders for table 18: 
+Array []
+Active orders for table 3: 
+Array []
+Active orders for table 4: 
+Array []
+Active orders for table 5: 
+Array []
+Active orders for table 6: 
+Array []
+Active orders for table 10: 
+Array []
+Active orders for table 8: 
+Array []
+Active orders for table 2: 
+Array [{…}]
+Latest order for table 2: 
+Object {id: 815, orderNumber: "ORD-1758965777397", orderedAt: "2025-09-27T09:36:18.886Z", total: "45370.00"}
+Active orders for table 1: 
+Array []
+❌ Receipt Modal: No valid data for display 
+Object {hasReceiptData: null, hasCartData: false, isPreview: true, total: 0}
+📡 Table Grid: Broadcasting detailed cart update for table: 
+Object {tableId: null, cartItemsCount: 0, subtotal: 0, tax: 0, total: 0, …}
+Store settings: 
+Object {id: 1, storeName: "Phở Đẹp Trai Khanh", storeCode: "STORE001", taxId: "0106026495-999 ", businessType: "restaurant", …}
+Active orders for table 17: 
+Array []
+Active orders for table 18: 
+Array []
+Active orders for table 3: 
+Array []
+Active orders for table 4: 
+Array []
+Active orders for table 5: 
+Array []
+Active orders for table 6: 
+Array []
+Active orders for table 10: 
+Array []
+Active orders for table 8: 
+Array []
+Active orders for table 2: 
+Array [{…}]
+Latest order for table 2: 
+Object {id: 815, orderNumber: "ORD-1758965777397", orderedAt: "2025-09-27T09:36:18.886Z", total: "45370.00"}
+Active orders for table 1: 
+Array []
+❌ Receipt Modal: No valid data for display 
+Object {hasReceiptData: null, hasCartData: false, isPreview: true, total: 0}
+📡 Table Grid: Broadcasting detailed cart update for table: 
+Object {tableId: null, cartItemsCount: 0, subtotal: 0, tax: 0, total: 0, …}
+Active orders for table 17: 
+Array []
+Active orders for table 18: 
+Array []
+Active orders for table 3: 
+Array []
+Active orders for table 4: 
+Array []
+Active orders for table 5: 
+Array []
+Active orders for table 6: 
+Array []
+Active orders for table 10: 
+Array []
+Active orders for table 8: 
+Array []
+Active orders for table 2: 
+Array [{…}]
+Latest order for table 2: 
+Object {id: 815, orderNumber: "ORD-1758965777397", orderedAt: "2025-09-27T09:36:18.886Z", total: "45370.00"}
+Active orders for table 1: 
+Array []
+❌ Receipt Modal: No valid data for display 
+Object {hasReceiptData: null, hasCartData: false, isPreview: true, total: 0}
+📡 Table Grid: Broadcasting detailed cart update for table: 
+Object {tableId: null, cartItemsCount: 0, subtotal: 0, tax: 0, total: 0, …}
+✅ Found active printer: 
+Array [{…}]
+❌ Receipt Modal: No valid data for display 
+Object {hasReceiptData: null, hasCartData: false, isPreview: true, total: 0}
+📡 Tables: WebSocket connected for refresh signals
+📩 Tables: Received WebSocket message: 
+Object {type: "connection_established", timestamp: "2025-09-29T16:21:25.507Z"}
+📩 Tables: Received WebSocket message: 
+Object {type: "cart_update", cart: Array(0), subtotal: 0, tax: 0, total: 0, …}
+📩 Tables: Received WebSocket message: 
+Object {type: "cart_update", cart: Array(0), subtotal: 0, tax: 0, total: 0, …}
+📩 Tables: Received WebSocket message: 
+Object {type: "cart_update", cart: Array(0), subtotal: 0, tax: 0, total: 0, …}
+📩 Tables: Received WebSocket message: 
+Object {type: "cart_update", cart: Array(0), subtotal: 0, tax: 0, total: 0, …}
+📩 Tables: Received WebSocket message: 
+Object {type: "cart_update", cart: Array(0), subtotal: 0, tax: 0, total: 0, …}
+🧹 TableGrid: Cleaning up WebSocket connection
+📡 Tables: WebSocket disconnected, attempting reconnect...
+🔌 TableGrid: WebSocket connection closed: 1000 Component unmounting
+Error fetching expense vouchers

@@ -1,0 +1,125 @@
+ {/* Order Summary - Use exact database values from order */}
+            {order &&
+              (() => {
+                // Lấy giá trị CHÍNH XÁC từ database như popup danh sách đơn hàng
+                const displaySubtotal = Math.floor(Number(order.subtotal || 0));
+                const displayTax = Math.floor(Number(order.tax || 0));
+                const orderTotal = Math.floor(Number(order.total || 0));
+                const orderDiscount = Math.floor(Number(order.discount || 0));
+
+                return (
+                  <div className="mb-4 p-3 bg-blue-50 rounded-lg space-y-1">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-600">Tạm tính:</span>
+                      <span className="font-medium">
+                        {displaySubtotal.toLocaleString("vi-VN")} ₫
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-600">Thuế:</span>
+                      <span className="font-medium">
+                        {displayTax.toLocaleString("vi-VN")} ₫
+                      </span>
+                    </div>
+                    {orderDiscount > 0 && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Giảm giá:</span>
+                        <span className="font-medium text-red-600">
+                          -{orderDiscount.toLocaleString("vi-VN")} ₫
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-base font-bold pt-2 border-t border-blue-200">
+                      <span>Tổng tiền:</span>
+                      <span className="text-blue-600">
+                        {orderTotal.toLocaleString("vi-VN")} ₫
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+
+            <div className="space-y-2">
+              <div className="grid grid-cols-12 gap-2 font-bold text-sm bg-gray-100 p-2 rounded">
+                <div className="col-span-3">Tên món</div>
+                <div className="col-span-1 text-center">SL</div>
+                <div className="col-span-2 text-right">Tạm tính</div>
+                <div className="col-span-2 text-right">Thuế</div>
+                <div className="col-span-2 text-right">Tổng tiền</div>
+                <div className="col-span-2"></div>
+              </div>
+              {currentOrderItems
+                .filter((item) => item.remainingQuantity > 0)
+                .map((item) => {
+                  // Sử dụng GIÁ TRỊ CHÍNH XÁC từ orderItems database - GIỐNG LOGIC ORDER SUMMARY
+                  const totalQtyInOrder = parseFloat(item.quantity || "0");
+                  const remainingQty = item.remainingQuantity;
+
+                  // Lấy total từ database (đã được tính đúng khi tạo order)
+                  const totalFromDB = parseFloat(item.total || "0");
+
+                  // Tính proportional CHÍNH XÁC cho phần còn lại
+                  const itemTotalForRemaining = Math.floor(
+                    (totalFromDB / totalQtyInOrder) * remainingQty,
+                  );
+
+                  // Tính subtotal và tax dựa trên taxRate đã lưu
+                  const taxRate = parseFloat(item.taxRate || "0") / 100;
+
+                  let itemSubtotal = 0;
+                  let itemTax = 0;
+
+                  if (taxRate > 0) {
+                    // Tính ngược từ total - GIỐNG LOGIC Ở ORDER SUMMARY
+                    itemSubtotal = Math.floor(
+                      itemTotalForRemaining / (1 + taxRate),
+                    );
+                    itemTax = itemTotalForRemaining - itemSubtotal;
+                  } else {
+                    // Không có thuế
+                    itemSubtotal = itemTotalForRemaining;
+                    itemTax = 0;
+                  }
+
+                  const itemTotal = itemTotalForRemaining;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="grid grid-cols-12 gap-2 items-center text-sm border-b pb-2"
+                    >
+                      <div className="col-span-3">{item.productName}</div>
+                      <div className="col-span-1 text-center font-semibold text-blue-600">
+                        {item.remainingQuantity}
+                      </div>
+                      <div className="col-span-2 text-right">
+                        {formatCurrency(Math.floor(itemSubtotal))}
+                      </div>
+                      <div className="col-span-2 text-right">
+                        {formatCurrency(Math.floor(itemTax))}
+                      </div>
+                      <div className="col-span-2 text-right">
+                        {formatCurrency(Math.floor(itemTotal))}
+                      </div>
+                      <div className="col-span-2 flex gap-1 justify-end">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            moveItemToNewOrder(item, selectedOrderIndex, 1)
+                          }
+                          disabled={item.remainingQuantity === 0}
+                          className="h-6 w-6 p-0"
+                        >
+                          →
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              {currentOrderItems.filter((item) => item.remainingQuantity > 0)
+                .length === 0 && (
+                <div className="text-center text-gray-400 py-4 text-sm">
+                  Tất cả món đã được tách
+                </div>
+              )}
